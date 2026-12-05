@@ -57,7 +57,7 @@ class Clean(HTMLParser):
         if t == 'form' and not s.skip and s.here in ('contact-us','newsletter'): s.o.append('<!--form-->')
         if not s.skip and not drop:
             if t == 'img':
-                src = a.get('src') or a.get('data-src','')
+                src = (a.get('src') or a.get('data-src','')).replace('the-churchill-center.websitepro.hosting', 'thechurchillcenter.com')
                 if src.startswith('http') or src.startswith('/'):
                     s.o.append(f'<img src="{html.escape(LIVE+src if src.startswith("/") else src)}" alt="{html.escape(a.get("alt",""))}" loading="lazy">')
             elif t == 'iframe':
