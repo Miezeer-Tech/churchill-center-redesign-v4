@@ -26,6 +26,7 @@ def rel(target, here):
     return ('' if r == '.' else r + '/') + 'index.html'
 
 def link(href, here):
+    href = href.replace('the-churchill-center.websitepro.hosting', 'thechurchillcenter.com')  # old host is down
     if re.match(r'(https?:)?//(www\.)?thechurchillcenter\.com(?!\.)|/(?!/)', href):
         u, _, frag = href.partition('#')
         p = path_of(u) if 'thechurchillcenter.com' in u else u.strip('/')
@@ -96,6 +97,8 @@ def clean(raw, here):
     out = re.sub(r'(?m)^\s*(https?://(?:www\.)?youtu\S+)\s*$', lambda m: yt(YT.search(m[1])[1]) if YT.search(m[1]) else m[0], out)
     for _ in range(3):
         out = re.sub(r'<(p|h[2-6]|li|ul|ol|strong|b|em|i|u|a|figure|blockquote)(?: [^>]*)?>(?:\s|&nbsp;|\xa0|<br>)*</\1>', '', out)
+    # the theme's slider flattens into a run of "heading + one link"; the menu and photo tiles cover it
+    out = re.sub(r'(?:<a [^>]*>[^<]*</a>\s*)?(?:<h([23])>(?:[^<]|<br>)*</h\1>\s*<a [^>]*>[^<]*</a>\s*){3,}(?:<h[23]>(?:[^<]|<br>)*</h[23]>\s*$)?', '', out)
     return re.sub(r'\n\s*\n+', '\n', out).strip()
 
 def text(h): return ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', h)).split())
@@ -128,7 +131,7 @@ def shell(here, title, body, desc=''):
 <title>{html.escape(html.unescape(title))} | The Churchill Center</title><meta name="description" content="{desc or 'Integrative and functional medicine in Arcadia, California with Dr. Dana Churchill, NMD.'}">
 <link rel="icon" href="{LOGO}">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{css}"></head><body>
+<link rel="stylesheet" href="{css}?v=2"></head><body>
 <a class="skip" href="#main">Skip to content</a>
 <header><a class="brand" href="{rel('',here)}"><img src="{LOGO}" alt=""><span>The Churchill<br>Center</span></a>
 <input type="checkbox" id="mt" aria-label="Toggle menu"><label for="mt" class="burger">Menu</label>
@@ -162,7 +165,7 @@ def cards(items, here):
         v = x['yt'] or YT.findall(x['content'])
         img = x['img'] or (f'https://i.ytimg.com/vi/{v[0]}/hqdefault.jpg' if v else '')
         pic = f'<img src="{img}" alt="" loading="lazy">' if img else '<span class="ph">DC</span>'
-        o.append(f'<a class="card" href="{rel(k,here)}">{pic}<div><time datetime="{x["date"]}">{x["date"]}</time><h3>{x["title"]}</h3><p>{excerpt(clean(x["content"],here),120)}</p></div></a>')
+        o.append(f'<a class="card" href="{rel(k,here)}">{pic}<div><time datetime="{x["date"]}">{x["date"]}</time><h3>{x["title"]}</h3></div></a>')
     return f'<div class="cards">{"".join(o)}</div>'
 
 POSTS.sort(key=lambda x:x['date'], reverse=True)
@@ -176,11 +179,43 @@ def form(kind):
     return f'<form class="form" onsubmit="return false">{fields}<button class="btn" disabled>{"Send Message" if kind=="contact" else "Subscribe"}</button><p class="wide note">Preview only: this form is not connected yet. Please call (626) 842-9123.</p></form>'
 
 TREAT = [t for t in NAV[2][1][1:]]
+PHOTO = {'treatments/prevention-why': 'https://thechurchillcenter.com/wp-content/uploads/2021/03/Smiling-healthy-woman.jpg', 'treatments/diagnostic-testing': 'https://thechurchillcenter.com/wp-content/uploads/2021/04/Diagnostic-Testing-1-1.jpg', 'treatments/detoxification': 'https://thechurchillcenter.com/wp-content/uploads/2021/04/Detoxification-11.jpg', 'treatments/iv-therapy-and-injections': 'https://thechurchillcenter.com/wp-content/uploads/2021/04/iv.jpg', 'treatments/mobile-ivs-therapy': 'https://thechurchillcenter.com/wp-content/uploads/2021/09/Mobile-services-home-IV-therapy-2.jpg', 'treatments/women-health': 'https://thechurchillcenter.com/wp-content/uploads/2021/04/Womens-Health-1.jpg', 'treatments/mens-health': 'https://thechurchillcenter.com/wp-content/uploads/2021/04/Untitled-design-40-1.jpg', 'treatments/hypothyroidism': 'https://thechurchillcenter.com/wp-content/uploads/2024/12/Medication-for-hypothyroidism-Fullerton.png', 'naturopathic-medicine-2': 'https://thechurchillcenter.com/wp-content/uploads/2021/03/alternative-herbal-medicine-scaled.jpg', 'vibrational-individualized-body-enhancement-system-v-i-b-e-s': 'https://thechurchillcenter.com/wp-content/uploads/2025/04/Wellness-Treatments.jpg', 'lumagenix-led-light-therapy': 'https://thechurchillcenter.com/wp-content/uploads/2024/10/lumagenix.jpg', 'the-drug-free-solution-for-migraine-and-cluster-headache': 'https://thechurchillcenter.com/wp-content/uploads/2025/03/Best-Medication-for-hypothyroidism.jpg', 'acuroma-wellness-lymphatic-therapy': 'https://thechurchillcenter.com/wp-content/uploads/2025/03/Wellness-Treatments.jpg'}
+
+def chunks_ok(c):  # only collapse markup whose tags balance
+    return all(len(re.findall(rf'<{t}[ >]', c)) == c.count(f'</{t}>') for t in ('p','ul','ol','li','a','blockquote','table','figure','div','h2','h3','strong'))
+
+def more(label, inner):
+    return f'<details class="more"><summary>{label}</summary><div>{inner}</div></details>' if inner.strip() else ''
+
+PIC = re.compile(r'<div class="(?:video|embed)">.*?</div>|<img [^>]+>', re.S)
+
+def shorten(body):
+    # Nothing is removed: pictures stay visible, extra text folds under its heading.
+    if len(text(body).split()) < 180: return body
+    out = []
+    for i, sec in enumerate(re.split(r'(?=<h[23][ >])', body)):
+        if not chunks_ok(sec): out.append(sec); continue
+        m = re.match(r'(<h([23])[^>]*>)(.*?)</h\2>', sec, re.S)
+        rest = sec[m.end():] if m else sec
+        pics = ''.join(PIC.findall(rest)); words = PIC.sub('', rest)
+        if len(text(words).split()) < 45: out.append(sec); continue
+        gallery = f'<div class="gallery">{pics}</div>' if pics else ''
+        first = re.search(r'<p>.*?</p>', words, re.S)
+        if not out and first and len(text(first[0]).split()) < 90:  # lead stays open
+            out.append((m[0] if m else '') + first[0] + gallery + more('Read more', words.replace(first[0], '', 1)))
+        elif m:
+            anchor = re.search(r'id="([^"]+)"', m[1])
+            ident = f' id="{anchor[1]}"' if anchor else ''
+            out.append(f'<div{ident} class="sec">{gallery}{more(text(m[3]) and m[3], words)}</div>')
+        else:
+            out.append(gallery + more('Read more', words))
+    return ''.join(out)
+
 def tiles(here):
-    return '<div class="tiles">'+''.join(f'<a href="{nl(t,here)}"><span>{i:02d}</span>{html.escape(n)}</a>' for i,(n,t) in enumerate(TREAT,1))+'</div>'
+    return '<div class="tiles">'+''.join(f'<a href="{nl(t,here)}"><img src="{PHOTO[t]}" alt="" loading="lazy"><span>{html.escape(n)}</span></a>' for n,t in TREAT if t in PHOTO)+'</div>'
 
 def bands(body):  # alternate a background band at every h2
-    parts=[s for s in re.split(r'(?=<h2[ >])', body) if s.strip()]
+    parts=[shorten(s) for s in re.split(r'(?=<h2[ >])', body) if s.strip()]
     return ''.join(f'<section class="band"><div class="prose">{s}</div></section>' for s in parts)
 
 ARCHIVE = {'press':'articles','video':'videos'}
@@ -203,6 +238,7 @@ for x in PAGES:
 <section class="wrap"><p class="kicker">Patient stories</p><h2>Recent reviews</h2>{cards(in_cat("reviews")[:3],here)}<p><a class="btn ghost" href="{rel("category/reviews",here)}">All reviews</a></p></section>'''
         write(here, shell(here,'Integrative & Functional Medicine in Arcadia',out)); continue
     extra=''
+    body = shorten(body)
     if src=='treatments': extra=f'<section class="wrap">{tiles(here)}</section>'
     if src=='dr-dana-show': extra=f'<section class="wrap"><h2>Episodes</h2>{cards(in_cat("dr-dana-show"),here)}</section>'
     if src in ARCHIVE: extra=f'<section class="wrap">{cards(in_cat(ARCHIVE[src]),here)}</section>'
@@ -211,7 +247,9 @@ for x in PAGES:
         body=''; extra=f'<section class="wrap sitemap"><h2>Pages</h2><ul>{li(sorted(PAGES,key=lambda i:i["title"]))}</ul><h2>Posts</h2><ul>{li(POSTS)}</ul></section>'
     if not text(body) and '<img' not in body and not extra and 'iframe' not in body:
         body=f'<p>This page has no content on the current website yet.</p><p><a class="btn" href="{rel("contact-us",here)}">Contact us</a></p>'
-    main = f'<article class="prose page">{body}</article>' if body else ''
+    pic = f'<img class="lead-photo" src="{PHOTO[here]}" alt="">' if here in PHOTO else ''
+    main = pic + (f'<article class="prose page">{body}</article>' if body else '')
+    if src == 'treatments': main, extra = extra, main  # photos first
     write(here, shell(here, title, hero(title)+main+extra, excerpt(body,155)))
 
 for x in POSTS:
@@ -219,9 +257,10 @@ for x in POSTS:
     body = clean(x['content'], here)
     if x['yt']: body = ''.join(map(yt,x['yt'])) + body
     if not body and x['img']: body=f'<img src="{x["img"]}" alt="">'
+    body = shorten(body)
     cats=' · '.join(f'<a href="{rel("category/"+CAT[i]["slug"],here)}">{CAT[i]["name"]}</a>' for i in x['cats'] if i in CAT)
     head=f'<div class="page-hero post"><p class="kicker">{cats}</p><h1>{x["title"]}</h1><time datetime="{x["date"]}">{x["date"]}</time></div>'
-    write(here, shell(here, x['title'], head+f'<article class="prose page">{body}</article>', excerpt(body,155)))
+    write(here, shell(here, x['title'], head+(f'<img class="lead-photo" src="{x["img"]}" alt="">' if x['img'] and x['img'] not in body else '')+f'<article class="prose page">{body}</article>', excerpt(body,155)))
 
 for c in CATS:
     here='category/'+c['slug']; items=in_cat(c['slug'])
